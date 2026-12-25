@@ -1,0 +1,40 @@
+{"qid": "q001", "query": "kv cache compression for large language models", "difficulty": "easy", "category": "specific_rare"}
+{"qid": "q002", "query": "LoRA low rank adaptation", "difficulty": "easy", "category": "technical_phrase"}
+{"qid": "q003", "query": "retrieval augmented generation", "difficulty": "easy", "category": "technical_phrase"}
+{"qid": "q004", "query": "graph neural network molecular property prediction", "difficulty": "medium", "category": "application"}
+{"qid": "q005", "query": "reinforcement learning from human feedback instruction tuning", "difficulty": "medium", "category": "methodology"}
+{"qid": "q006", "query": "speculative decoding language model inference", "difficulty": "medium", "category": "specific_rare"}
+{"qid": "q007", "query": "vision transformer image classification", "difficulty": "easy", "category": "application"}
+{"qid": "q008", "query": "neural machine translation attention", "difficulty": "easy", "category": "technical_phrase"}
+{"qid": "q009", "query": "making transformers efficient on edge devices", "difficulty": "hard", "category": "conceptual"}
+{"qid": "q010", "query": "RAG", "difficulty": "hard", "category": "abbreviation"}
+{"qid": "q011", "query": "flash attention io aware exact attention", "difficulty": "easy", "category": "specific_rare"}
+{"qid": "q012", "query": "direct preference optimization without reward model", "difficulty": "easy", "category": "specific_rare"}
+{"qid": "q013", "query": "chain of thought prompting reasoning", "difficulty": "easy", "category": "technical_phrase"}
+{"qid": "q014", "query": "rotary position embedding RoPE long context", "difficulty": "easy", "category": "specific_rare"}
+{"qid": "q015", "query": "mixture of experts sparse gating routing", "difficulty": "medium", "category": "technical_phrase"}
+{"qid": "q016", "query": "LoRA", "difficulty": "hard", "category": "abbreviation"}
+{"qid": "q017", "query": "DPO", "difficulty": "hard", "category": "abbreviation"}
+{"qid": "q018", "query": "RLHF", "difficulty": "hard", "category": "abbreviation"}
+{"qid": "q019", "query": "CoT", "difficulty": "hard", "category": "abbreviation"}
+{"qid": "q020", "query": "MoE", "difficulty": "hard", "category": "abbreviation"}
+{"qid": "q021", "query": "sequence to sequence translation", "difficulty": "hard", "category": "synonym_gap"}
+{"qid": "q022", "query": "stopping chatbots from making up false facts", "difficulty": "hard", "category": "conceptual"}
+{"qid": "q023", "query": "teaching small models by imitating bigger ones", "difficulty": "hard", "category": "conceptual"}
+{"qid": "q024", "query": "reducing model weights from 16 bit to 4 bit", "difficulty": "hard", "category": "synonym_gap"}
+{"qid": "q025", "query": "handling very long documents past context window", "difficulty": "hard", "category": "conceptual"}
+{"qid": "q026", "query": "forgetting old tasks when learning new ones", "difficulty": "hard", "category": "synonym_gap"}
+{"qid": "q027", "query": "contrastive learning with data augmentation", "difficulty": "medium", "category": "methodology"}
+{"qid": "q028", "query": "federated learning non iid client heterogeneity", "difficulty": "medium", "category": "methodology"}
+{"qid": "q029", "query": "differential privacy stochastic gradient descent", "difficulty": "medium", "category": "methodology"}
+{"qid": "q030", "query": "knowledge distillation teacher student compression", "difficulty": "medium", "category": "methodology"}
+{"qid": "q031", "query": "offline reinforcement learning conservative q learning", "difficulty": "medium", "category": "methodology"}
+{"qid": "q032", "query": "diffusion models score matching sampling", "difficulty": "medium", "category": "methodology"}
+{"qid": "q033", "query": "graph neural network drug discovery", "difficulty": "medium", "category": "application"}
+{"qid": "q034", "query": "clinical note summarization medical nlp", "difficulty": "medium", "category": "application"}
+{"qid": "q035", "query": "code generation unit test synthesis llm", "difficulty": "medium", "category": "application"}
+{"qid": "q036", "query": "protein structure prediction deep learning", "difficulty": "medium", "category": "application"}
+{"qid": "q037", "query": "named entity recognition low resource languages", "difficulty": "medium", "category": "application"}
+{"qid": "q038", "query": "adversarial robustness certified defense", "difficulty": "medium", "category": "technical_phrase"}
+{"qid": "q039", "query": "out of distribution detection uncertainty estimation", "difficulty": "medium", "category": "technical_phrase"}
+{"qid": "q040", "query": "state space model mamba linear time sequence", "difficulty": "easy", "category": "specific_rare"}
