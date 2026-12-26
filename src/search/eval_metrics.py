@@ -23,14 +23,21 @@ import math
 
 def dcg_at_k(rels: list[int], k: int = 10) -> float:
     """Discounted Cumulative Gain over the first k relevance labels."""
-    # TODO (Task 2-C): loop over rels[:k] with 1-indexed rank i
-    raise NotImplementedError
+    total = 0.0
+    for i, rel in enumerate(rels[:k], start=1):
+        gain = (2 ** rel) - 1
+        discount = math.log2(i + 1)
+        total += gain / discount
+    return total
 
 
 def ndcg_at_k(rels: list[int], ideal_rels: list[int], k: int = 10) -> float:
     """Normalized DCG@k. Pass ALL known qrel grades for the query as ideal_rels."""
-    # TODO (Task 2-C): compute dcg and idcg; return 0.0 if idcg == 0
-    raise NotImplementedError
+    dcg = dcg_at_k(rels, k=k)
+    idcg = dcg_at_k(sorted(ideal_rels, reverse=True), k=k)
+    if idcg == 0:
+        return 0.0
+    return dcg / idcg
 
 
 def reciprocal_rank(rels: list[int]) -> float:
