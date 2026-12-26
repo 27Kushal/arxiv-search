@@ -1,0 +1,51 @@
+"""Information retrieval evaluation metrics from scratch.
+
+Your job: fill in the TODOs in each function below.
+
+Formulas (1-indexed rank i = 1, 2, ..., k):
+
+    DCG@k(rels) = sum_{i=1}^{k} (2**rel_i - 1) / log2(i + 1)
+
+    IDCG@k(ideal_rels) = DCG@k(sorted(ideal_rels, reverse=True))
+
+    nDCG@k = DCG@k(rels) / IDCG@k(ideal_rels)    (0.0 if IDCG@k == 0)
+
+    RR(rels) = 1 / rank_of_first_relevant_doc    (where rel >= 1; 0.0 if none)
+
+    MRR = mean of RR across queries              (0.0 if empty)
+
+    recall@k = (# of relevant docs in retrieved[:k]) / (total # of relevant docs)
+               where a doc is relevant if rel_map.get(doc_id, 0) >= 1
+               (0.0 if total relevant == 0)
+"""
+import math
+
+
+def dcg_at_k(rels: list[int], k: int = 10) -> float:
+    """Discounted Cumulative Gain over the first k relevance labels."""
+    # TODO (Task 2-C): loop over rels[:k] with 1-indexed rank i
+    raise NotImplementedError
+
+
+def ndcg_at_k(rels: list[int], ideal_rels: list[int], k: int = 10) -> float:
+    """Normalized DCG@k. Pass ALL known qrel grades for the query as ideal_rels."""
+    # TODO (Task 2-C): compute dcg and idcg; return 0.0 if idcg == 0
+    raise NotImplementedError
+
+
+def reciprocal_rank(rels: list[int]) -> float:
+    """1 / rank of the first item with rel >= 1 (1-indexed), else 0.0."""
+    # TODO (Task 2-D)
+    raise NotImplementedError
+
+
+def mean_reciprocal_rank(all_rels: list[list[int]]) -> float:
+    """Average reciprocal rank across a list of queries."""
+    # TODO (Task 2-D)
+    raise NotImplementedError
+
+
+def recall_at_k(retrieved_ids: list[str], rel_map: dict[str, int], k: int = 10) -> float:
+    """Fraction of known relevant docs (rel >= 1) appearing in retrieved_ids[:k]."""
+    # TODO (Task 2-D)
+    raise NotImplementedError
