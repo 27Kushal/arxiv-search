@@ -10,6 +10,7 @@ third-party libraries are used only for comparison and testing.
 | Component | Status |
 |---|---|
 | BM25 inverted index | done |
+| Evaluation harness (nDCG@10, MRR, recall@k) | done (BM25-only pool; 16/40 queries labeled) |
 | Dense vector retrieval (embedding model) | not started |
 | HNSW approximate nearest-neighbour index | not started |
 | Hybrid fusion (RRF + weighted) | not started |
@@ -39,7 +40,19 @@ From the repo root:
 pytest -q
 ```
 
-Expected: 7 passed.
+Expected: 14 passed (7 BM25 + 7 evaluation metrics).
+
+## Running evaluation (BM25 baseline)
+
+```
+python scripts/label_eval.py pool --k 10   # generate eval/pool_bm25.jsonl (gitignored)
+python scripts/eval_bm25.py                # score saved pool against eval/qrels.jsonl
+```
+
+On the 16 labeled queries (160 pairs: 8 human, 152 LLM silver; BM25-only pool), BM25 scores
+`nDCG@10 = 0.916` and `MRR = 0.950`, dropping to `nDCG@10 = 0.757` on `conceptual` queries
+(`q023`: `0.401`). `recall@10 = 1.000` is a pooling-bias artifact because every labeled
+document came from BM25's own top-10.
 
 ## Running BM25 search
 
