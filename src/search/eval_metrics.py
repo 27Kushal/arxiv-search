@@ -42,17 +42,23 @@ def ndcg_at_k(rels: list[int], ideal_rels: list[int], k: int = 10) -> float:
 
 def reciprocal_rank(rels: list[int]) -> float:
     """1 / rank of the first item with rel >= 1 (1-indexed), else 0.0."""
-    # TODO (Task 2-D)
-    raise NotImplementedError
+    for i, rel in enumerate(rels, start=1):
+        if rel >= 1:
+            return 1.0 / i
+    return 0.0
 
 
 def mean_reciprocal_rank(all_rels: list[list[int]]) -> float:
     """Average reciprocal rank across a list of queries."""
-    # TODO (Task 2-D)
-    raise NotImplementedError
+    if not all_rels:
+        return 0.0
+    return sum(reciprocal_rank(r) for r in all_rels) / len(all_rels)
 
 
 def recall_at_k(retrieved_ids: list[str], rel_map: dict[str, int], k: int = 10) -> float:
     """Fraction of known relevant docs (rel >= 1) appearing in retrieved_ids[:k]."""
-    # TODO (Task 2-D)
-    raise NotImplementedError
+    relevant = {doc_id for doc_id, rel in rel_map.items() if rel >= 1}
+    if not relevant:
+        return 0.0
+    hits = len(set(retrieved_ids[:k]) & relevant)
+    return hits / len(relevant)
