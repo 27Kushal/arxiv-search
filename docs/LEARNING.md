@@ -221,3 +221,124 @@ high; this optimisation was necessary, not sufficient.
 | k1=1.5 (default) | TF saturation. Same — untested on this corpus. Tuning these is Phase 5 work. |
 | idf hoisted out of inner loop | ~680k fewer function calls per query. Correctness unchanged. Always do this. |
 
+---
+
+## Phase 2 — Evaluation harness
+
+### Concepts
+
+**Graded relevance labels (`0 / 1 / 2`):** Instead of only "relevant / not relevant", each
+`(query, paper)` pair gets a score: `0` = irrelevant, `1` = partially relevant, `2` = highly
+relevant. Graded labels let nDCG reward putting *great* papers above *okay* papers, while
+MRR and recall@k simplify them to binary (`rel >= 1` counts as relevant).
+
+**DCG@k (Discounted Cumulative Gain):** Adds up each result's reward in the top `k`, shrinking
+rewards further down the list because users pay less attention to lower ranks:
+
+    DCG@k = sum_{i=1}^{k} (2**rel_i - 1) / log2(i + 1)
+
+**nDCG@k (Normalized DCG):** Divides actual `DCG@k` by the best possible `DCG@k` (`IDCG@k`),
+putting every query on a fair `0.0` to `1.0` scale regardless of how many relevant papers exist.
+
+**MRR (Mean Reciprocal Rank):** For each query, take `1 / rank` of the *first* relevant hit
+(`0.0` if none). Average across queries. Good for "did I find at least one right paper fast?",
+blind to everything after the first hit.
+
+**recall@k:** Of all *known* relevant papers (`rel >= 1`) in `qrels`, what fraction showed
+up inside the top `k` results?
+
+**Pooling bias:** When you only label candidates returned by one retriever (BM25), any
+relevant paper that BM25 missed is never labeled and stays invisible. That inflates BM25's
+apparent `nDCG@10` and turns `recall@10` into a meaningless `1.000`.
+
+**Silver vs gold labels:** Labels assigned by an LLM (`"judge": "llm"`) are *silver* labels —
+useful and fast for scaling, but noisier than human (*gold*) labels. Recording provenance lets
+you be honest about what was measured and spot-check borderline cases.
+
+---
+
+### Quiz answers
+
+**Q1. Why did `recall@10` equal `1.000` on every single query — even `q023`, where 8 out of
+10 results were irrelevant? How will Phase 3 fix this?**
+
+Look at `q023` (*"teaching small models by imitating bigger ones"*):
+- Out of BM25's top 10, `8` papers were labeled `0`, `1` was labeled `1`, and `1` was labeled `2`.
+- So `eval/qrels.jsonl` only knows **2 relevant papers** for `q023` — and *both* of them came
+  from BM25's own top-10!
+- When we compute `recall@10 = hits / len(relevant)`, we get `2 / 2 = 1.000`.
+
+The exact same thing happens on every query because our pool *only* contains BM25's top-10.
+Every paper BM25 missed (for instance, classic knowledge-distillation papers that don't use
+the word "teaching" or "imitating") is unlabeled, so `recall@10` cannot see them.
+
+**How Phase 3 fixes this:** When we add dense vector retrieval, we take the **union** of
+BM25's top-10 and dense's top-10 for each query and label the newly discovered papers.
+Now suppose dense finds 8 distillation papers that BM25 missed (`rel = 2`). Suddenly
+`q023` has `10` known relevant papers instead of `2`:
+- BM25 `recall@10` drops from `1.000` to `2 / 10 = 0.200`.
+- Dense `recall@10` jumps to `8 / 10 = 0.800`.
+
+Interview version: "Offline recall is only meaningful over a multi-system pooled judgment
+set. If you pool from a single retriever, you guarantee that retriever scores 100% recall
+on its own blind spots."
+
+---
+
+**Q2. In `ndcg_at_k(rels, ideal_rels, k=10)`, what breaks if you accidentally pass `rels`
+instead of `ideal_rels` when computing `idcg`?**
+
+Suppose `eval/qrels.jsonl` knows **2** highly relevant papers for a query (`ideal_rels = [2, 2]`),
+and your search engine only finds **1** of them, placing it at rank #1 (`rels = [2, 0]`).
+
+- **Wrong (`idcg` from `rels = [2, 0]`):**
+  - `DCG = 3.0 / log2(2) = 3.0`
+  - `IDCG = DCG([2, 0]) = 3.0`
+  - `nDCG = 3.0 / 3.0 = 1.000` — falsely claims a **perfect** ranking even though half the
+    relevant papers are missing!
+
+- **Right (`idcg` from `ideal_rels = [2, 2]`):**
+  - `DCG = 3.0`
+  - `IDCG = 3.0 + 3.0 / log2(3) ≈ 4.893`
+  - `nDCG = 3.0 / 4.893 ≈ 0.613` — correctly penalizes the missing relevant document.
+
+In short: sorting only the retrieved list measures *ordering quality of what you happened to
+find*, completely ignoring *everything you missed*. That bug is invisible on a BM25-only pool
+(where every known doc is in `rels`), and immediately breaks cross-system comparisons in Phase 3.
+
+---
+
+**Q3. Why does DCG use `(2 ** rel) - 1` instead of just `rel`, and why does the denominator
+use `log2(i + 1)` instead of `log2(i)`?**
+
+Two separate design reasons:
+
+1. **Exponential gain `(2 ** rel) - 1`:**
+   - `rel = 0` → `0` (irrelevant gives no credit)
+   - `rel = 1` → `1` (partially relevant)
+   - `rel = 2` → `3` (highly relevant — worth **3×** a partial hit, not just 2×)
+   - `rel = 3` → `7` (if using a 0–3 scale)
+   This strongly rewards ranking *exact* answers above *tangentially related* papers, which
+   linear gain (`rel`) under-rewards. (A list of two `rel=1` docs beats one `rel=2` doc under
+   some linear weights; exponential gain prevents that.)
+
+2. **Rank discount `log2(i + 1)` instead of `log2(i)`:**
+   - At rank `i = 1`, `log2(1) = 0`, which causes a `ZeroDivisionError`.
+   - Adding `1` gives `log2(2) = 1.0`, so the rank-1 result gets **100% full credit** (divided
+     by 1), rank 2 gets `1 / 1.58 ≈ 63%`, rank 4 gets `1 / 2.32 ≈ 43%`, and rank 10 gets
+     `1 / 3.46 ≈ 29%`.
+   - Using a *logarithm* (instead of `1 / i` like MRR) reflects real browsing: rank 1 vs rank 2
+     matters a lot, while rank 9 vs rank 10 barely differs.
+
+---
+
+### Key trade-offs
+
+| Choice | Trade-off |
+|---|---|
+| 16/40 queries labeled now | Fast to verify harness and expose BM25's conceptual failure (`q023`: 0.401). Remaining 24 queries saved for Phase 3 multi-system pooling. |
+| LLM silver labels (`152/160`) | Saves hours of manual work; less authoritative than human gold labels. Always tag provenance (`"judge": "llm"`). |
+| BM25-only pool (for now) | Exposes irrelevant hits inside top-10 (`q022`, `q023`), but cannot measure missed relevant docs (`recall@10 == 1.000`). Fixed in Phase 3. |
+| Separate `ideal_rels` param | Slightly clunkier API than `ndcg(rels)`, but avoids silently inflating scores when a ranker misses known relevant papers. |
+| Key qrels by `paper_id` | Survives dataset reshuffling (unlike raw integer `doc_id`). |
+
