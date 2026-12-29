@@ -42,13 +42,10 @@ def load_query_embeddings(emb_dir: Path = Path("data/embeddings")) -> tuple[np.n
 
 
 def l2_normalize(x: np.ndarray) -> np.ndarray:
-    """L2-normalize a 1D vector (d,) or 2D matrix (n, d) along its last axis.
-
-    Safe on zero vectors: divide by np.maximum(norm, 1e-12) so zeros stay zero
-    instead of producing NaN.
-    """
-    # TODO (Task 3-C)
-    raise NotImplementedError
+    x = np.asarray(x, dtype=np.float32)
+    norms = np.linalg.norm(x, axis=-1, keepdims=True)
+    norms = np.maximum(norms, 1e-12)
+    return x / norms
 
 
 class DenseIndex:
@@ -57,6 +54,11 @@ class DenseIndex:
         self.n_docs, self.dim = self.embeddings.shape
 
     def search(self, query_vec: np.ndarray, k: int = 10) -> list[tuple[int, float]]:
-        """Return top-k (doc_id, cosine_similarity) pairs sorted highest first."""
-        # TODO (Task 3-C)
-        raise NotImplementedError
+        k = min(k, self.n_docs)
+        if k <= 0:
+            return []
+        q = l2_normalize(query_vec)
+        scores = self.embeddings @ q
+        top_idx = np.argpartition(scores, -k)[-k:]
+        top_idx = top_idx[np.argsort(scores[top_idx])[::-1]]
+        return [(int(i), float(scores[i])) for i in top_idx]
