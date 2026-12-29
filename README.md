@@ -10,8 +10,8 @@ third-party libraries are used only for comparison and testing.
 | Component | Status |
 |---|---|
 | BM25 inverted index | done |
-| Evaluation harness (nDCG@10, MRR, recall@k) | done (BM25-only pool; 16/40 queries labeled) |
-| Dense vector retrieval (embedding model) | not started |
+| Evaluation harness (nDCG@10, MRR, recall@k) | done (unified BM25 ∪ Dense pool; 16/40 queries, 301 pairs) |
+| Dense vector retrieval (`bge-small-en-v1.5`) | done (exact NumPy cosine; 380k fp16 shards) |
 | HNSW approximate nearest-neighbour index | not started |
 | Hybrid fusion (RRF + weighted) | not started |
 | Cross-encoder reranker | not started |
@@ -40,7 +40,7 @@ From the repo root:
 pytest -q
 ```
 
-Expected: 14 passed (7 BM25 + 7 evaluation metrics).
+Expected: 20 passed (7 BM25 + 6 dense + 7 evaluation metrics).
 
 ## Running evaluation (BM25 baseline)
 
@@ -90,6 +90,13 @@ because high-frequency terms have very large posting lists.
 
 ## Ablation table
 
-To be filled in after Phase 5 (hybrid + reranking). Will show nDCG@10, MRR, and
-p50/p95 latency for each configuration: BM25 alone, dense alone, RRF fusion,
-weighted fusion, fusion + reranker.
+Unified BM25 ∪ Dense pool (`16` queries, `301` qrels: `8` human, `293` LLM silver).
+Latency measured on MacBook CPU, Python 3.13.7 (dense latency uses precomputed query embeddings).
+
+| System | nDCG@10 | MRR | recall@10 | p50 ms | p95 ms |
+|---|---|---|---|---|---|
+| BM25 (pure Python) | 0.789 | 0.950 | 0.518 | 113.9 | 199.0 |
+| Exact dense (`bge-small-en-v1.5`, NumPy) | 0.820 | 0.969 | 0.560 | 10.5 | 11.8 |
+| HNSW (Phase 4) | — | — | — | — | — |
+| Hybrid fusion — RRF / weighted (Phase 5) | — | — | — | — | — |
+| Hybrid + cross-encoder reranker (Phase 5) | — | — | — | — | — |

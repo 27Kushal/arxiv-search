@@ -16,10 +16,10 @@ cross-encoder reranking, and a FastAPI service with Docker and CI.
 
 ## Current state
 
-**Phase 2 complete.** Evaluation harness implemented (`src/search/eval_metrics.py`, `tests/test_metrics.py`,
-`scripts/label_eval.py`, `scripts/eval_bm25.py`). 14/14 tests pass.
-16/40 queries labeled (160 pairs: 8 human, 152 LLM silver).
-Next: Phase 3 — dense vector retrieval + re-pooling to remove BM25 pooling bias.
+**Phase 3 complete.** 380,128 papers embedded on Kaggle Tesla T4 (`BAAI/bge-small-en-v1.5`, 384 dims,
+8 float16 shards, 283 MiB). Exact dense cosine search implemented in `src/search/dense.py`.
+20/20 tests pass. Unified BM25 ∪ Dense pool labeled (301 pairs across 16 queries).
+Next: Phase 4 — HNSW approximate nearest-neighbour index from scratch.
 
 ---
 
@@ -96,6 +96,37 @@ Worst queries: `q023` (*teaching small models by imitating bigger ones*) nDCG@10
 All labeled documents came from BM25's own top-10. Real comparison begins in Phase 3 when
 dense retrieval candidates join the pool and only unlabeled new pairs are judged.
 
+### Phase 3 — Dense retrieval (`BAAI/bge-small-en-v1.5`) & unified BM25 ∪ Dense eval
+
+Embedding build (Kaggle Tesla T4, `scripts/embed_kaggle.py`, `model.half()`, batch size 256):
+- 380,128 docs (`title + ". " + abstract`), 384 dims, `max_seq_length=512`
+- 8 `float16` shards (~283 MiB total including `paper_ids.txt`, `query_embeddings.npy`, `meta.json`)
+- Build time: `1042.3 s` (~17.4 min); shard throughput drifted `431` → `307 docs/s`
+- Row-by-row ID alignment verified: `380,128/380,128` docs, `40/40` queries
+- Note: `model.half()` produced tiny fp16 norm drift (`0.9996`–`1.0005`); `DenseIndex` re-normalizes in `float32` on load.
+
+Latency (MacBook CPU, Python 3.13.7, NumPy BLAS, precomputed query vectors, 8 queries × 25 runs):
+- Load & normalize: `1.01 s` (`557 MiB` RAM in `float32`)
+- Exact cosine p50: `10.5 ms`   p95: `11.8 ms` (flat across all queries)
+- Caveat: excludes live query-encoding latency (~15–40 ms+ on CPU if encoding strings at request time).
+
+Quality on unified BM25 ∪ Dense pool (16 queries, 301 qrels: 160 `bm25` + 141 `dense`; 8 human, 293 LLM silver; labels `2`: 199, `1`: 75, `0`: 27; overlap `19/160`). Date: 2026-12-29.
+
+| Metric | BM25 (BM25-only pool) | BM25 (unified pool) | Exact Dense (unified pool) | Delta (Dense − BM25) |
+|---|---|---|---|---|
+| Mean nDCG@10 | 0.916 *(biased)* | **0.789** | **0.820** | **+0.031** |
+| MRR | 0.950 *(biased)* | **0.950** | **0.969** | **+0.019** |
+| Mean recall@10 | 1.000 *(artifact)* | **0.518** | **0.560** | **+0.042** |
+
+Where they disagree most (nDCG@10):
+- Dense crushes BM25 on `q023` (*teaching small models by imitating bigger ones*): `0.153` → `0.894` (`+0.741`; recall `0.286` → `0.857`)
+- BM25 crushes Dense on `q005` (*RLHF instruction tuning*): `0.822` → `0.437` (`-0.385`; dense dropped *"instruction tuning"*)
+- BM25 wins `q024` (*16 bit to 4 bit*): `0.836` → `0.559` (`-0.276`; exact numbers matter)
+- BM25 wins `q025` (*past context window*): `0.847` → `0.616` (`-0.231`; dense drifted to benchmarks)
+- BM25 wins `q021` (*sequence to sequence translation*): `0.772` → `0.615` (`-0.157`)
+
+Caveat: on `q001`, the 8 human labels included three `1`s while the 7 new LLM-judged dense hits were all `2`s — small judge-style difference possible on `q001` only (`152` BM25 + `141` dense labels share the same LLM judge).
+
 ---
 
 ## Known issues / warnings
@@ -112,7 +143,8 @@ dense retrieval candidates join the pool and only unlabeled new pairs are judged
 - [x] Phase 0: venv (Python 3.13.7), requirements.txt / requirements-dev.txt, data/.gitkeep, docs/ scaffold
 - [x] Phase 1: BM25 fit/idf/search implemented from scratch; 7/7 tests pass; latency measured on 380k papers
 - [x] Phase 2: Eval queries (40), pooling/labeling CLI, 160 qrels (16 queries), nDCG@10/MRR/recall@k from scratch; 14/14 tests pass
+- [x] Phase 3: Kaggle `bge-small-en-v1.5` embeddings (380k docs, 8 fp16 shards), exact `DenseIndex` (20/20 tests), unified 301-pair BM25 ∪ Dense eval
 
 ## What's next
 
-- [ ] Phase 3: Dense vector retrieval — embed 380k abstracts, re-pool candidates with BM25+dense, compare fairly
+- [ ] Phase 4: HNSW approximate nearest-neighbour index from scratch (benchmark recall@10 and latency vs exact dense)
