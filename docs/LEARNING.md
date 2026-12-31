@@ -342,3 +342,98 @@ Two separate design reasons:
 | Separate `ideal_rels` param | Slightly clunkier API than `ndcg(rels)`, but avoids silently inflating scores when a ranker misses known relevant papers. |
 | Key qrels by `paper_id` | Survives dataset reshuffling (unlike raw integer `doc_id`). |
 
+---
+
+## Phase 3 — Dense vector retrieval
+
+### Concepts
+
+**Dense embeddings:** A neural encoder (here `BAAI/bge-small-en-v1.5`) maps a piece of text
+to a fixed-length vector of real numbers (`384` floats). Texts with similar *meaning* land
+close together in vector space even when they share zero words (e.g., *"teaching small models
+by imitating bigger ones"* ≈ *"knowledge distillation"*).
+
+**Cosine similarity = dot product (when normalized):** If every vector is scaled to length 1
+(`l2_normalize`), then `cosine_similarity(d, q) = d · q`, ranging from `-1` (opposite) to `+1`
+(identical). Matrix-vector multiply (`embeddings @ q`) computes exact similarity against all
+380,128 papers in ~`10.5 ms` on CPU using NumPy BLAS.
+
+**Query instruction prefix:** Retrieval models like BGE are asymmetric — queries get a
+prefix (`"Represent this sentence for searching relevant passages: "`) while documents do
+not. Mixing this up silently degrades retrieval quality.
+
+**Single-system pool vs unified pool:** A *pool* is the set of candidate papers labeled in
+`eval/qrels.jsonl`. A *BM25-only pool* only grades BM25's top-10 (so BM25 looks like `1.000`
+recall). A *unified pool (`BM25 ∪ Dense`)* grades both retrievers' top-10s so misses by either
+system are exposed in `IDCG` and the `recall@10` denominator.
+
+**`np.argpartition`:** Selects the top-`k` indices in `O(N)` instead of sorting all `N` scores
+in `O(N log N)`. Gotcha: the returned `k` indices are unsorted, so you must still sort those
+`k` elements descending.
+
+---
+
+### Quiz answers
+
+**Q1. Why did BM25 drop from `0.916` → `0.789` `nDCG@10` and `1.000` → `0.518` `recall@10`
+without changing a single line of code?**
+
+The answer key (`eval/qrels.jsonl`) expanded from `160` BM25-only pairs to `301` unified
+(`BM25 ∪ Dense`) pairs, adding `141` papers BM25 never returned.
+- `recall@10` dropped because `len(relevant)` grew to include relevant papers found only by
+  Dense — exposing the ~48% BM25 missed.
+- `nDCG@10` dropped because BM25's `DCG` stayed identical while `IDCG` grew once better
+  (`rel=2`) papers found by Dense entered `ideal_rels`.
+  Example — `q023`: Dense found 5 distillation papers BM25 missed, dropping BM25 from
+  `0.401 → 0.153` `nDCG@10` and `1.000 → 0.286` (`2/7`) `recall@10`.
+
+Interview version: "Offline metrics are only as honest as their judgment pool. Multi-system
+pooling raises `IDCG` and the recall denominator, surfacing previously invisible misses."
+
+---
+
+**Q2. Why store `float16` on disk (~278 MiB), cast & re-normalize to `float32` in RAM
+(~557 MiB), and use `np.argpartition` instead of `np.argsort`?**
+
+1. **`float16` on disk (`380,128 × 384 × 2 bytes ≈ 278 MiB`, 8 shards × ~35 MiB):** halves
+   download size vs `float32`, making Kaggle transfers fast and resumable.
+2. **Cast + re-normalize to `float32` in RAM:** CPU BLAS matmul (`embeddings @ q`) is fast in
+   `float32` (`10.5 ms` p50). Also, `model.half()` on Kaggle left tiny fp16 norm drift
+   (measured `[0.9996, 1.0005]` for docs, `[0.99976, 1.00043]` for queries); re-normalizing
+   in `float32` ensures `dot product == exact cosine similarity`.
+3. **`np.argpartition` over `np.argsort`:** `argsort` sorts all `380,128` scores (`O(N log N)`)
+   just to throw away `380,118`. `argpartition` finds the top-`k` in `O(N)`, then we sort only
+   those `k=10` winners (`O(k log k)`).
+
+---
+
+**Q3. What failure modes does each retriever show (`q023` vs `q005`/`q024`), and why does
+`19/160` overlap make hybrid fusion promising?**
+
+- **BM25 (vocabulary mismatch):** misses relevant papers that use different phrasing.
+  On `q023` (*"teaching small models by imitating bigger ones"*), BM25 returned robotics and
+  teaching-theory papers (`nDCG 0.153`, `recall 0.286`) while Dense found distillation
+  (`nDCG 0.894`, `recall 0.857`).
+- **Dense (intent compression & lost exact constraints):** a single 384-dim vector blurs
+  multi-part constraints and exact numbers.
+  - `q005` (*"RLHF instruction tuning"*): Dense dropped *"instruction tuning"*, retrieving
+    general RL robotics papers (`0.437` vs BM25's `0.822`).
+  - `q024` (*"reducing model weights from 16 bit to 4 bit"*): BM25 caught exact numbers `16`
+    and `4` (`0.836` vs Dense's `0.559`).
+  - `q025` (*"handling very long documents past context window"*): Dense drifted toward
+    long-context *benchmarks* instead of context-extension methods (`0.616` vs BM25's `0.847`).
+- **`19/160` overlap (~12%):** BM25 and Dense surface genuinely *different* relevant papers.
+  Fusing two complementary rankers raises the recall ceiling above either alone.
+
+---
+
+### Key trade-offs
+
+| Choice | Trade-off |
+|---|---|
+| `BAAI/bge-small-en-v1.5` (384d) | Strong retrieval quality & compact (`278 MiB` fp16); slightly weaker ceiling than 768d `bge-base`, requires query prefix. |
+| Chunked `float16` shards | Reliable Kaggle downloads & resumable builds; adds tiny `~0.0004` norm drift fixed by re-normalizing on load. |
+| Precomputed query embeddings | Lets us evaluate/build HNSW without installing PyTorch locally yet; latency numbers (`10.5 ms`) exclude live query encoding. |
+| Exact NumPy scan (`float32`) | `100%` exact recall and `10.5 ms` p50 on 380k vectors, but `O(N)` scaling — Phase 4 HNSW tests sub-linear `O(log N)` search. |
+| LLM silver labels (`293/301`) | Consistent judge across BM25 and Dense; less authoritative than human gold labels (`8/301`, slight style gap possible on `q001`). |
+
